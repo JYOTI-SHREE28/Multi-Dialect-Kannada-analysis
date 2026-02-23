@@ -1,0 +1,12 @@
+# Virtual Environment
+ml_env/
+venv/
+env/
+Analysis/data/builders/ml_env/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# System files
+.DS_Store

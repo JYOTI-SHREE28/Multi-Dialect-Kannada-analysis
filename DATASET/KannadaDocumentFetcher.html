@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kannada Web & PDF Content Fetcher</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Kannada font -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        #result-content { font-family: 'Noto Sans Kannada', sans-serif; }
+    </style>
+</head>
+
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-6 max-w-4xl">
+
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-blue-600">Kannada Web & PDF Content Fetcher</h1>
+            <p class="text-gray-600 mt-2">Extract Kannada text from any website URL or PDF file.</p>
+        </header>
+
+        <!-- Input Section -->
+        <div class="bg-white p-6 rounded-xl shadow mb-8">
+            <form id="fetch-form">
+
+                <label class="block text-lg font-medium text-gray-700 mb-2">Website URL</label>
+                <input 
+                    type="url" id="url-input" placeholder="https://kannada-news-site.com"
+                    class="w-full p-3 border rounded-lg mb-4 focus:ring-2 focus:ring-blue-500"
+                >
+
+                <label class="block text-lg font-medium text-gray-700 mb-2">Upload PDF</label>
+                <input 
+                    type="file" id="pdf-input" accept="application/pdf"
+                    class="w-full p-3 border rounded-lg mb-4 bg-gray-50"
+                >
+
+                <button 
+                    type="submit"
+                    class="bg-blue-600 text-white font-bold py-3 px-6 rounded-lg mt-4
+                           hover:bg-blue-700 shadow"
+                >
+                    Extract Content
+                </button>
+            </form>
+        </div>
+
+        <!-- Result -->
+        <div class="bg-white p-6 rounded-xl shadow">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Extracted Kannada Text</h2>
+
+            <div id="loader" class="hidden flex justify-center items-center py-6">
+                <div class="animate-spin rounded-full h-10 w-10 border-b-4 border-blue-600"></div>
+            </div>
+
+            <div id="result-content" class="text-lg leading-relaxed">
+                <p id="initial-message">Enter a URL or upload a PDF.</p>
+            </div>
+
+            <button 
+                id="download-btn"
+                class="hidden mt-6 bg-green-600 text-white px-5 py-3 rounded-lg font-semibold 
+                       hover:bg-green-700 shadow"
+            >
+                Download Extracted Text
+            </button>
+        </div>
+    </div>
+
+<script>
+    const fetchForm = document.getElementById('fetch-form');
+    const urlInput = document.getElementById('url-input');
+    const pdfInput = document.getElementById('pdf-input');
+    const loader = document.getElementById('loader');
+    const resultContent = document.getElementById('result-content');
+    const initialMessage = document.getElementById('initial-message');
+    const downloadBtn = document.getElementById('download-btn');
+
+    let extractedFullText = "";
+
+    fetchForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        loader.classList.remove('hidden');
+        resultContent.innerHTML = "";
+        extractedFullText = "";
+        if (initialMessage) initialMessage.remove();
+
+        const url = urlInput.value.trim();
+        const pdfFile = pdfInput.files[0];
+
+        if (pdfFile) {
+            extractFromPDF(pdfFile);
+        } else if (url) {
+            extractFromURL(url);
+        } else {
+            displayError("Please enter a URL or upload a PDF file.");
+            loader.classList.add('hidden');
+        }
+    });
+
+    /* ----------------------------
+       URL Kannada Text Extraction
+    ----------------------------- */
+    async function extractFromURL(targetUrl) {
+        try {
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
+            const response = await fetch(proxyUrl);
+
+            if (!response.ok) {
+                throw new Error(`Failed to fetch. Status: ${response.status}`);
+            }
+
+            const html = await response.text();
+            const text = parseHtmlToText(html);
+
+            if (!text.trim()) {
+                displayError("No readable Kannada text found.");
+            } else {
+                showText(text);
+            }
+        } catch (error) {
+            displayError(error.message);
+        } finally {
+            loader.classList.add('hidden');
+        }
+    }
+
+    /* ----------------------------
+       PDF Kannada Text Extraction
+    ----------------------------- */
+    async function extractFromPDF(file) {
+        try {
+            const reader = new FileReader();
+            reader.readAsArrayBuffer(file);
+
+            reader.onload = async () => {
+                const pdf = await pdfjsLib.getDocument({ data: reader.result }).promise;
+
+                let fullText = "";
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const content = await page.getTextContent();
+
+                    const pageText = content.items.map(item => item.str).join(" ");
+                    fullText += pageText + "\n";
+                }
+
+                if (!fullText.trim()) {
+                    displayError("Unable to extract Kannada text from PDF.");
+                } else {
+                    showText(fullText);
+                }
+
+                loader.classList.add('hidden');
+            };
+
+        } catch (error) {
+            displayError("Error reading PDF: " + error.message);
+            loader.classList.add('hidden');
+        }
+    }
+
+    /* ----------------------------
+        HTML to Text Cleaner
+    ----------------------------- */
+    function parseHtmlToText(htmlString) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlString, "text/html");
+
+        const main = doc.querySelector("main, article, .main, #content, .post") || doc.body;
+        main.querySelectorAll("script, style, nav, header, footer, aside").forEach(el => el.remove());
+
+        return main.textContent.replace(/\s+/g, " ").trim();
+    }
+
+    /* ----------------------------
+        Display & Download Options
+    ----------------------------- */
+    function showText(text) {
+        extractedFullText = text;
+        const paragraphs = text.split("\n").map(p => `<p class="mb-4">${p}</p>`).join("");
+        resultContent.innerHTML = paragraphs;
+        downloadBtn.classList.remove("hidden");
+    }
+
+    function displayError(msg) {
+        resultContent.innerHTML = `<p class="text-red-500 font-semibold">${msg}</p>`;
+        downloadBtn.classList.add("hidden");
+    }
+
+    downloadBtn.addEventListener("click", () => {
+        const blob = new Blob([extractedFullText], { type: "text/plain" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "kannada_extracted_text.txt";
+        a.click();
+
+        URL.revokeObjectURL(url);
+    });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kannada Word Filter</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.min.js"></script>
+
+    <!-- Mammoth.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.18/mammoth.browser.min.js"></script>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Kannada:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .kannada-font { font-family: 'Noto Sans Kannada', sans-serif; }
+
+        #loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+
+</head>
+
+<body class="bg-gray-100 text-gray-800 flex items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-3xl bg-white rounded-xl shadow-lg p-6 md:p-8">
+
+        <!-- Header -->
+        <div class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">ಕನ್ನಡ ಪದಗಳ ಫಿಲ್ಟರ್</h1>
+            <p class="text-gray-600 mt-2">ಬಹು `.txt`, `.pdf`, `.docx` ಫೈಲ್‍들을 ಅಪ್ಲೋಡ್ ಮಾಡಿ — ಕನ್ನಡ ಪದಗಳನ್ನು ಮಾತ್ರ ತೆಗೆದುಕೊಳ್ಳುತ್ತದೆ.</p>
+        </div>
+
+        <!-- Upload box -->
+        <div id="upload-container" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center cursor-pointer hover:border-blue-500 hover:bg-gray-50 transition-colors">
+            <input type="file" id="file-input" class="hidden" multiple accept=".txt,.pdf,.docx">
+            <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48">
+                <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <p class="mt-2 text-sm text-gray-600"><span class="font-semibold text-blue-600">ಕ್ಲಿಕ್ ಮಾಡಿ</span> ಅಥವಾ ಫೈಲ್‍들을 ಡ್ರಾಗ್ ಮಾಡಿ.</p>
+            <p class="text-xs text-gray-500 mt-1">Multiple Files Allowed: TXT, PDF, DOCX</p>
+        </div>
+
+        <!-- Status -->
+        <div id="status" class="mt-6 text-center hidden">
+            <div id="loader-container" class="flex justify-center items-center mb-2">
+                <div id="loader"></div>
+            </div>
+            <p id="status-message" class="text-blue-600 font-medium"></p>
+        </div>
+
+        <!-- Results -->
+        <div id="results-container" class="mt-6 hidden">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold">ಫಿಲ್ಟರ್ ಮಾಡಿದ ಕನ್ನಡ ಪದಗಳು</h2>
+                
+                <div class="flex gap-2">
+                    <button id="download-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg">
+                        Download
+                    </button>
+
+                    <button id="copy-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">
+                        Copy
+                    </button>
+                </div>
+            </div>
+
+            <div id="output" class="w-full h-64 bg-gray-50 rounded-lg border border-gray-200 p-4 overflow-y-auto kannada-font text-lg leading-relaxed"></div>
+
+            <div class="text-center mt-4">
+                <button id="reset-btn" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg">
+                    ಮತ್ತೊಂದು ಫೈಲ್‍ಗಳನ್ನು ಪ್ರೊಸೆಸ್ ಮಾಡಿ
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+    const uploadContainer = document.getElementById('upload-container');
+    const fileInput = document.getElementById('file-input');
+    const statusDiv = document.getElementById('status');
+    const statusMessage = document.getElementById('status-message');
+    const resultsContainer = document.getElementById('results-container');
+    const outputDiv = document.getElementById('output');
+    const copyBtn = document.getElementById('copy-btn');
+    const downloadBtn = document.getElementById('download-btn');
+    const resetBtn = document.getElementById('reset-btn');
+
+    let finalKannadaWords = [];
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.10.377/pdf.worker.min.js";
+
+    uploadContainer.onclick = () => fileInput.click();
+
+    fileInput.onchange = e => {
+        if (e.target.files.length > 0) handleMultipleFiles(e.target.files);
+    };
+
+    function showStatus(msg) {
+        uploadContainer.classList.add('hidden');
+        statusDiv.classList.remove('hidden');
+        statusMessage.textContent = msg;
+    }
+
+    async function handleMultipleFiles(files) {
+        finalKannadaWords = [];
+        showStatus("Processing multiple files...");
+
+        for (let file of files) {
+            await processFile(file);
+        }
+
+        displayResults(finalKannadaWords);
+    }
+
+    async function processFile(file) {
+        showStatus(`Processing "${file.name}"...`);
+        let text = '';
+
+        const ext = file.name.split('.').pop().toLowerCase();
+
+        if (ext === 'txt') text = await file.text();
+        else if (ext === 'pdf') text = await readPdf(file);
+        else if (ext === 'docx') text = await readDocx(file);
+
+        const words = extractKannada(text);
+        finalKannadaWords.push(...words);
+    }
+
+    async function readPdf(file) {
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+
+        let fullText = "";
+        for (let p = 1; p <= pdf.numPages; p++) {
+            const page = await pdf.getPage(p);
+            const tc = await page.getTextContent();
+            fullText += tc.items.map(i => i.str).join(" ") + "\n";
+        }
+        return fullText;
+    }
+
+    function readDocx(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = e => {
+                mammoth.extractRawText({ arrayBuffer: e.target.result })
+                    .then(res => resolve(res.value))
+                    .catch(reject);
+            };
+            reader.readAsArrayBuffer(file);
+        });
+    }
+
+    function extractKannada(text) {
+        const reg = /[\u0C80-\u0CFF]+/g;
+        return text.match(reg) || [];
+    }
+
+    function displayResults(words) {
+        statusDiv.classList.add('hidden');
+        resultsContainer.classList.remove('hidden');
+        outputDiv.textContent = words.length > 0 ? words.join(" ") : "ಕನ್ನಡ ಪದಗಳು ಕಂಡುಬಂದಿಲ್ಲ.";
+    }
+
+    copyBtn.onclick = () => {
+        navigator.clipboard.writeText(outputDiv.innerText);
+        copyBtn.innerText = "Copied!";
+        setTimeout(() => copyBtn.innerText = "Copy", 2000);
+    };
+
+    downloadBtn.onclick = () => {
+        const blob = new Blob([outputDiv.innerText], { type: "text/plain" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "kannada_words.txt";
+        a.click();
+
+        URL.revokeObjectURL(url);
+    };
+
+    resetBtn.onclick = () => {
+        resultsContainer.classList.add('hidden');
+        uploadContainer.classList.remove('hidden');
+        fileInput.value = '';
+        outputDiv.textContent = '';
+        finalKannadaWords = [];
+    };
+</script>
+
+</body>
+</html>
